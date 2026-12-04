@@ -21,8 +21,8 @@ export default function (pi) {
     api: "openai-completions",
     models: [
       {
-        id: "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
-        name: "Qwen3.6-35B-A3B oQ4e+MTP",
+        id: "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+        name: "Qwen4-35B-A3B oQ4e+MTP",
         reasoning: false,
         input: ["text", "image"],
         cost: free,

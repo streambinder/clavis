@@ -62,7 +62,7 @@
   <array>
     <string>/opt/homebrew/bin/mlx-serve</string>
     <string>--model</string>
-    <string>/Users/dpucci/.mlx-serve/models/Jundot--Qwen3.6-35B-A3B-oQ4e-mtp</string>
+    <string>/Users/dpucci/.mlx-serve/models/mlx-community--Qwen4-35B-A3B-oQ4e-mtp</string>
     <string>--serve</string>
     <string>--host</string>
     <string>127.0.0.1</string>
