@@ -40,7 +40,7 @@ export default function (pi) {
         // Thinking works via chat_template_kwargs.enable_thinking but it
         // overthinks easy problems -- 2690 reasoning tokens on bat-and-ball.
         // Left off via defaultThinkingLevel in settings.json.
-        contextWindow: 262144,
+        contextWindow: 1048576,
         maxTokens: 32768,
       },
     ],
