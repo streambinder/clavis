@@ -11,3 +11,15 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      gitsubmodule:
+        update-types:
+          - "minor"
+          - "patch"
