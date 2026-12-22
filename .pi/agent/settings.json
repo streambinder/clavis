@@ -21,7 +21,7 @@
   "memoryGuardTier": "aggressive",
   "lastChangelogVersion": "1.10.0",
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0"
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0"
   },
   "radiusIntroShown": true,
   "enabledModels": [
