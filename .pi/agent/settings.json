@@ -19,7 +19,7 @@
   "skills": ["~/.local/share/ripwire/skills"],
   "theme": "light/dark",
   "memoryGuardTier": "aggressive",
-  "lastChangelogVersion": "1.11.0",
+  "lastChangelogVersion": "1.12.0",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0"
   },
