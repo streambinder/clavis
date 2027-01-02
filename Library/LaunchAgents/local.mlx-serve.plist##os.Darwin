@@ -6,57 +6,74 @@
   <string>local.mlx-serve</string>
 
   <!-- Local inference server for the pi coding agent (see
-       ~/.pi/agent/extensions/mlx-provider.js). Replaced oMLX on 2026-08-22;
-       oMLX's own config was untracked in the same commit, recover from history.
+       ~/.pi/agent/extensions/mlx-provider.js).
+
+       Engine: Splash is the default for this model. On M3 or newer with
+       macOS 26.4 or newer, mlx-serve serves a supported model on Splash
+       when its DFlash2 draft is on disk. No flag enables Splash. The
+       absence of the no-splash flag below is deliberate. Without the
+       draft, the same model falls back to MLX.
+
+       Measured on this M4 Max, mlx-serve 27.1.1, 2027-01-01, temperature 0:
+         Splash  coding 284.8 tok/s, reasoning 233.6, prose 120.8,
+                 38k-token prefill TTFT 26.2 s, about 24.8 GB resident,
+                 kv_quant 8 in /v1/models.
+         MLX     coding 167.0 tok/s, reasoning 160.4, prose 124.3,
+                 38k-token prefill TTFT 29.1 s, about 35.2 GB resident.
+       Verifiable quality was 21/22 on Splash (one format-only failure)
+       and 22/22 on MLX. Blind quality was 4.43/5 on Splash and 4.46/5
+       on MLX: the same weights, so treat that gap as noise.
+       Splash refuses JSON mode and JSON schemas, forced tool_choice,
+       logprobs, video and audio input, and embeddings. Tool calling
+       with tool_choice auto works. To force MLX, add the no-splash flag
+       here or set the model engine to mlx in model-settings.json.
+       The engines list in /v1/models names supported engines; it does
+       not by itself prove which engine is serving. kv_quant 8 and the
+       lower resident size are the Splash indicators for this model.
 
        SETUP on a fresh machine, in order:
          brew install mlx-serve
          mkdir -p ~/.mlx-serve/models
-         ln -sfn ~/.cache/huggingface/hub/models--Jundot--Qwen3.6-35B-A3B-oQ4e-mtp/snapshots/<hash> \
-                 ~/.mlx-serve/models/Jundot--Qwen3.6-35B-A3B-oQ4e-mtp
+         ln -sfn ~/.cache/huggingface/hub/models--mlx-community--Qwen4-35B-A3B-oQ4e-mtp/snapshots/<hash> \
+                 ~/.mlx-serve/models/mlx-community--Qwen4-35B-A3B-oQ4e-mtp
+         mlx-serve pull incoai/Qwen4-35B-A3B-DFlash2
          launchctl load -w ~/Library/LaunchAgents/local.mlx-serve.plist
-       The symlink BASENAME is what mlx-serve serves as the model id, and it
-       must match the id in mlx-provider.js. Re-point it if the snapshot changes.
+       The symlink BASENAME is what mlx-serve serves as the model id, and
+       it must match the id in mlx-provider.js. Re-point it if the
+       snapshot changes. The pull installs the DFlash2 draft that makes
+       Splash the default; skip it and the model serves on MLX instead.
        launchd expands neither ~ nor $HOME, hence the absolute paths below.
 
        Every flag is a NON-DEFAULT that cost a measurement to find:
-         --mtp                  On MoE targets mlx-serve serves via PLD unless
-                                forced (measured 133 tok/s, WORSE than oMLX).
-                                It defaults to MTP only on DENSE models.
-         --host 127.0.0.1       Default is 0.0.0.0, open to the LAN. Also note
-                                --lan-share/--lan-discover exist; leave them off.
-         --port 8000            Same port oMLX uses, deliberately: they then
-                                cannot both run (oMLX is SO_REUSEADDR-only, so
-                                the second to start gets EADDRINUSE). CAVEAT:
-                                mlx-serve DOES set SO_REUSEPORT, so two
-                                *mlx-serve* instances can both bind and split
-                                traffic silently -- never start one by hand.
-                                Check: lsof -nP -iTCP:8000 -sTCP:LISTEN
-         --prefix-cache-mem     Default 2GB. This model's KV is ~25 KB/token, so
-                                2GB holds only ~83k tokens; past that a single
-                                conversation entry cannot fit, is evicted on
-                                insert, and EVERY turn becomes a full re-prefill
-                                (measured 250-320 s/turn at 110k context, vs
-                                1-7 s with this setting). Prefill scales as
-                                ctx^1.67, so a miss at large context is brutal.
-                                16GB covers ~300k tokens.
-         --max-resident-models  Default 3 => 63 GB of 21 GB models on a 64 GB box.
-         --ctx-size             Pinned, because the auto-sizer is a LOTTERY, not a
-                                function of free RAM: across restarts on this box it
-                                rolled 98304 / 177152 / 201728 / 224256 / 234496 /
-                                236544 / 251904 / 1048576, and 42.15 GB free once gave
-                                1048576 while 42.64 GB gave 177152. mlx-provider.js
-                                tells pi contextWindow 1048576 unconditionally, so any
-                                lower roll means pi builds an oversized prompt and the
-                                server answers `400 (prompt N exceeds ctx_size M)` on
-                                every turn. Budget: 20.1 GB weights + ~6.5 GB KV at
-                                262k + 16 GB prefix cache = 42.6 GB vs the 53 GB
-                                wired limit.
-
-       Fall back to oMLX with:
-         launchctl unload -w ~/Library/LaunchAgents/local.mlx-serve.plist
-         brew services start jundot/omlx/omlx
-       The -w matters, or this returns at next login and races for the port.
+         mtp flag       On the MLX fallback path, MoE targets serve via
+                        PLD unless MTP is forced. Splash drafts with the
+                        DFlash2 companion instead. Keep the flag so the
+                        fallback stays deterministic.
+         host 127.0.0.1 Default is 0.0.0.0, open to the LAN. Also note
+                        lan-share and lan-discover exist; leave them off.
+         port 8000      The port pi is configured for. CAVEAT: mlx-serve
+                        sets SO_REUSEPORT, so two mlx-serve instances can
+                        both bind and split traffic silently. Never start
+                        one by hand. Check the listener with lsof.
+         prefix-cache-mem
+                        Default 2GB is too small for long pi sessions:
+                        a single conversation entry that cannot fit is
+                        evicted on insert and every turn becomes a full
+                        re-prefill. 16GB holds long sessions in RAM; the
+                        60GB disk tier persists prefixes across restarts.
+         max-resident-models
+                        Default 3 would keep several large models loaded
+                        on a 64 GB box. One model, deliberately.
+         max-resident-mem
+                        40GB admits this model on Splash (about 24.8 GB
+                        resident) and on the MLX fallback (about 35.2 GB)
+                        while refusing a second large model.
+         ctx-size       Pinned to 1048576 to match contextWindow in
+                        mlx-provider.js. The auto-sizer is a lottery, not
+                        a function of free RAM: across restarts on this
+                        box it rolled values from 98304 to 1048576. Any
+                        lower roll makes pi build an oversized prompt and
+                        the server answers 400 on every turn.
        -->
   <key>ProgramArguments</key>
   <array>

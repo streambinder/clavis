@@ -1,17 +1,29 @@
-// Local MLX provider on port 8000 — served by mlx-serve (was oMLX until 2026-08-22).
+// Local provider on port 8000 — served by mlx-serve on Splash.
 //
-// The port is shared with oMLX on purpose so the two can never run at once:
-// oMLX binds through uvicorn bind_socket() (SO_REUSEADDR only), so whichever
-// starts second gets EADDRINUSE. Falling back is therefore just:
-//   launchctl unload -w ~/Library/LaunchAgents/local.mlx-serve.plist
-//   brew services start jundot/omlx/omlx
-// (the -w matters, or mlx-serve returns at next login and races for the port).
-// oMLX's own config was untracked in the same commit that added the launchd
-// agent — recover it from git history if you go back.
+// Pi only names the endpoint and the model id. Engine selection is
+// server-side: with the incoai/Qwen4-35B-A3B-DFlash2 draft on disk and
+// no --no-splash flag in the launchd plist, mlx-serve 27.1.1 serves
+// Qwen4-35B-A3B oQ4e on Splash (M3 or newer, macOS 26.4 or newer).
+// Without the draft, the same id falls back to MLX+MTP. See
+// ~/Library/LaunchAgents/local.mlx-serve.plist for setup and flags.
 //
-// One model, deliberately. The context window is sized against real KV cost,
-// not guesswork: Qwen3.6 is hybrid GDN, so only 10 of its 40 layers keep a KV
-// cache (full_attention_interval=4, 2 KV heads) and 262K context costs ~5 GB.
+// Measured on the M4 Max, 2027-01-01, temperature 0: Splash coding
+// 284.8 tok/s and reasoning 233.6 tok/s against 167.0 and 160.4 on
+// MLX; prose 120.8 against 124.3; 38k-token prefill TTFT 26.2 s
+// against 29.1 s; about 24.8 GB resident with kv_quant 8 against
+// about 35.2 GB on MLX. Quality was effectively tied: 21/22 against
+// 22/22 verifiable (one format-only failure) and 4.43/5 against
+// 4.46/5 blind, on the same weights.
+//
+// Splash limits that pi must respect: no JSON mode or JSON schemas,
+// no forced tool_choice, no logprobs, no video or audio input, no
+// embeddings. Tool calling with tool_choice "auto" works. If a pi
+// feature needs a refused API, force MLX server-side with
+// --no-splash instead of changing this provider.
+//
+// One model, deliberately. contextWindow must match --ctx-size in
+// the launchd plist; both are pinned to 1048576 because the server
+// auto-sizer rolls a different context across restarts.
 export default function (pi) {
   const free = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -21,25 +33,17 @@ export default function (pi) {
     api: "openai-completions",
     models: [
       {
+        // mlx-serve derives this exact id from the basename of the
+        // symlink at ~/.mlx-serve/models/<id>. It must exist — see the
+        // launchd plist for the symlink and the DFlash2 draft pull.
         id: "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
-        name: "Qwen4-35B-A3B oQ4e+MTP",
+        name: "Qwen4-35B-A3B oQ4e+Splash",
         reasoning: false,
         input: ["text", "image"],
         cost: free,
-        // 16.7 GB resident. Same arch + quant as the stock mlx-community 4bit
-        // (qwen3_5_moe_text, 256 experts / 8 active, 4-bit affine gs64) plus a
-        // 42-tensor MTP head the stock build does NOT have.
-        // mlx-serve derives this exact id from the basename of the symlink at
-        // ~/.mlx-serve/models/<id>, which is why no config changed when the
-        // server did. It must exist -- see the launchd plist for the command.
-        // Measured vs oMLX 0.6.3rc2, same weights, quiet machine: decode
-        // 174 -> 206 tok/s, warm TTFT 0.84 -> 0.27 s, agentic tool loop
-        // 8.3 -> 2.7 s/round, 25/25 tool calls both. The win is ~0.57 s of
-        // fixed per-request overhead, not compute -- cold prefill ties.
-        // Also a VLM: reads code screenshots and charts correctly.
-        // Thinking works via chat_template_kwargs.enable_thinking but it
-        // overthinks easy problems -- 2690 reasoning tokens on bat-and-ball.
-        // Left off via defaultThinkingLevel in settings.json.
+        // Thinking works via chat_template_kwargs.enable_thinking but
+        // it overthinks easy problems. Left off via
+        // defaultThinkingLevel in settings.json.
         contextWindow: 1048576,
         maxTokens: 32768,
       },
